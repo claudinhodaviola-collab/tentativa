@@ -27,6 +27,99 @@
   .status { font-size: 12px; color: #9ca3af; }
 </style>
 </head>
+<script>
+(function () {
+  function getCtx() {
+    if (window.audioCtx) return window.audioCtx;
+    if (window.__createdAudioContexts && window.__createdAudioContexts.length) {
+      return window.__createdAudioContexts[0];
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) {
+      window.audioCtx = new AC();
+      return window.audioCtx;
+    }
+    return null;
+  }
+
+  function findLoadedBuffer() {
+    const candidates = [
+      window.audioBuffer,
+      window.decodedBuffer,
+      window.currentBuffer,
+      window.mainBuffer,
+      window.buffer
+    ];
+    for (const b of candidates) {
+      if (b && typeof b.duration === "number" && b.duration > 0 && b.getChannelData) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  function playFallbackSlice(startSec, endSec, loop) {
+    const ctx = getCtx();
+    const buf = findLoadedBuffer();
+    if (!ctx || !buf) return;
+
+    if (ctx.state !== "running") {
+      ctx.resume().catch(() => {});
+    }
+
+    if (window.__fallbackSource) {
+      try { window.__fallbackSource.stop(); } catch (_) {}
+      window.__fallbackSource = null;
+    }
+
+    const s = Math.max(0, Math.min(Number(startSec) || 0, buf.duration - 0.05));
+    const e = Math.max(s + 0.05, Math.min(Number(endSec) || buf.duration, buf.duration));
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = Boolean(loop);
+    if (loop) {
+      src.loopStart = s;
+      src.loopEnd = e;
+    }
+    src.connect(ctx.destination);
+    src.start(0, s, loop ? undefined : (e - s));
+    window.__fallbackSource = src;
+  }
+
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("button");
+    if (!btn) return;
+    const label = (btn.innerText || btn.textContent || "").trim().toLowerCase();
+
+    const ctx = getCtx();
+    if (ctx && ctx.state !== "running") {
+      ctx.resume().catch(() => {});
+    }
+
+    if (label.includes("stop") || label.includes("parar")) {
+      if (window.__fallbackSource) {
+        try { window.__fallbackSource.stop(); } catch (_) {}
+        window.__fallbackSource = null;
+      }
+      return;
+    }
+
+    const isMain = label.includes("main");
+    const isFill = label.includes("fill") || label.includes("virada");
+    if (!isMain && !isFill) return;
+
+    setTimeout(() => {
+      if (window.isPlaying === true) return;
+      const startInput = document.querySelector('input[id*="start" i], input[id*="inicio" i]');
+      const endInput = document.querySelector('input[id*="end" i], input[id*="fim" i]');
+      const startVal = startInput ? parseFloat(startInput.value) : 0;
+      const endVal = endInput ? parseFloat(endInput.value) : 0;
+      playFallbackSlice(startVal, endVal > startVal ? endVal : undefined, isMain);
+    }, 60);
+  }, true);
+})();
+</script>
 <body>
   <h1>
     <span>Arranjador Looper</span>
