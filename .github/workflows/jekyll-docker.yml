@@ -24,20 +24,37 @@ jobs:
 
       - name: Localizar projeto e compilar APK
         run: |
-          PROJECT_FILE=$(find . -maxdepth 4 \( -name "gradlew" -o -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
-          PROJECT_DIR=$(dirname "$PROJECT_FILE")
-          echo "Compilando em: $PROJECT_DIR"
+          echo "=== Estrutura de pastas do repositório ==="
+          find . -maxdepth 4 -not -path './.git*' | sort
+
+          APP_BUILD=$(find . -maxdepth 5 -path "*/app/build.gradle*" | head -n 1)
+          if [ -z "$APP_BUILD" ]; then
+            echo "ERRO: A pasta 'app' com build.gradle não foi enviada para o repositório."
+            exit 1
+          fi
+
+          APP_DIR=$(dirname "$APP_BUILD")
+          PROJECT_DIR=$(dirname "$APP_DIR")
+          echo "=== Projeto Android encontrado em: $PROJECT_DIR ==="
+
+          # Se o settings.gradle estiver na raiz e o app em outra pasta, copia os arquivos da raiz para junto do app
+          if [ "$PROJECT_DIR" != "." ] && [ ! -f "$PROJECT_DIR/settings.gradle" ] && [ ! -f "$PROJECT_DIR/settings.gradle.kts" ]; then
+            cp -n settings.gradle* build.gradle* gradle.properties gradlew gradlew.bat "$PROJECT_DIR/" 2>/dev/null || true
+            [ -d gradle ] && [ ! -d "$PROJECT_DIR/gradle" ] && cp -r gradle "$PROJECT_DIR/"
+          fi
+
           cd "$PROJECT_DIR"
           if [ -f gradlew ]; then
             sed -i 's/\r$//' gradlew
             chmod +x gradlew
-            ./gradlew assembleDebug
+            ./gradlew :app:assembleDebug
           else
-            gradle assembleDebug
+            gradle :app:assembleDebug
           fi
+
           mkdir -p "$GITHUB_WORKSPACE/apk-saida"
           find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/apk-saida/" \;
-          echo "APKs encontrados:"
+          echo "=== APKs encontrados ==="
           ls -la "$GITHUB_WORKSPACE/apk-saida"
 
       - name: Enviar APK como artefato
